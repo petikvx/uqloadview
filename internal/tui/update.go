@@ -315,15 +315,32 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 
 	if m.screen == screenQueue {
+		jobs := m.queue.Snapshot()
+		if m.qcursor >= len(jobs) {
+			m.qcursor = max(0, len(jobs)-1)
+		}
 		switch msg.String() {
 		case "ctrl+c":
 			return m, tea.Quit
 		case "esc", "q", "backspace":
 			m.screen = screenList
 			return m, nil
+		case "up", "k":
+			if m.qcursor > 0 {
+				m.qcursor--
+			}
+			return m, nil
+		case "down", "j":
+			if m.qcursor < len(jobs)-1 {
+				m.qcursor++
+			}
+			return m, nil
 		case "x":
-			m.queue.CancelRunning()
-			m.status = "cancelled current download"
+			if len(jobs) == 0 {
+				return m, nil
+			}
+			m.queue.Cancel(jobs[m.qcursor].ID)
+			m.status = "cancelled"
 			return m, nil
 		}
 		return m, nil
@@ -603,7 +620,7 @@ func (m model) beginEdit(kind editKind, code, current string, back screen) (mode
 		m.input.Placeholder = "new folder name"
 		m.input.SetValue("")
 	case editUpload:
-		m.input.Placeholder = "local path or https://…"
+		m.input.Placeholder = "path, glob, folder or https://…"
 		m.input.SetValue("")
 	case editRenameFolder:
 		m.input.Placeholder = "folder name"

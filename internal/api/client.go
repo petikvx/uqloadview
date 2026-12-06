@@ -219,6 +219,30 @@ func (c *Client) URLUploads(ctx context.Context) ([]URLUpload, error) {
 	return res, nil
 }
 
+type URLActions struct {
+	RestartErrors bool
+	DeleteErrors  bool
+	DeleteAll     bool
+	DeleteCode    string
+}
+
+func (c *Client) URLUploadActions(ctx context.Context, a URLActions) error {
+	q := url.Values{}
+	if a.RestartErrors {
+		q.Set("restart_errors", "1")
+	}
+	if a.DeleteErrors {
+		q.Set("delete_errors", "1")
+	}
+	if a.DeleteAll {
+		q.Set("delete_all", "1")
+	}
+	if a.DeleteCode != "" {
+		q.Set("delete_code", a.DeleteCode)
+	}
+	return c.get(ctx, "/file/url_actions", q, nil)
+}
+
 func (c *Client) FolderDelete(ctx context.Context, fldID string) error {
 	q := url.Values{}
 	q.Set("fld_id", fldID)

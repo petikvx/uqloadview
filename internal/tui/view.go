@@ -53,7 +53,11 @@ func (m model) View() string {
 			label = "Upload"
 		}
 		b.WriteString(fmt.Sprintf("\n  %s %s\n  %s\n", label, dim.Render(m.editCode), m.input.View()))
-		b.WriteString(helpStyle.Render("  enter save  ·  esc cancel"))
+		hint := "  enter save  ·  esc cancel"
+		if m.editKind == editUpload {
+			hint = "  enter queue  ·  glob / folder / https://  ·  esc cancel"
+		}
+		b.WriteString(helpStyle.Render(hint))
 	case screenConfirm:
 		kind := "file"
 		hint := ""
@@ -206,15 +210,22 @@ func (m model) viewFormats() string {
 
 func (m model) viewQueue() string {
 	var b strings.Builder
-	b.WriteString("\n  Download queue\n\n")
+	b.WriteString("\n  Transfer queue  " + dim.Render("(1 DL + 1 UL in parallel)") + "\n\n")
 	jobs := m.queue.Snapshot()
 	if len(jobs) == 0 {
 		b.WriteString(dim.Render("  (empty)\n"))
 	}
-	for _, j := range jobs {
+	cur := m.qcursor
+	if cur >= len(jobs) {
+		cur = max(0, len(jobs)-1)
+	}
+	for i, j := range jobs {
 		kind := "DL"
-		if j.Kind == queue.KindUpload || j.Kind == queue.KindURL {
+		switch j.Kind {
+		case queue.KindUpload:
 			kind = "UL"
+		case queue.KindURL:
+			kind = "URL"
 		}
 		line := fmt.Sprintf("%s %-8s %5.0f%%  %s  %s", kind, j.Status, j.Percent, padTrunc(j.Title, 28), j.Code)
 		if j.Speed != "" {
@@ -223,20 +234,28 @@ func (m model) viewQueue() string {
 		if j.ETA != "" {
 			line += "  ETA " + j.ETA
 		}
+		if j.Line != "" && j.Status == queue.StatusRunning {
+			line += "  " + j.Line
+		}
 		if j.Err != "" {
 			line += "  " + j.Err
 		}
-		switch j.Status {
-		case queue.StatusRunning:
-			b.WriteString(okStyle.Render("▸ "+line) + "\n")
-		case queue.StatusError:
+		switch {
+		case i == cur:
+			b.WriteString(selStyle.Render("▸ "+line) + "\n")
+		case j.Status == queue.StatusError:
 			b.WriteString(errStyle.Render("  "+line) + "\n")
+		case j.Status == queue.StatusRunning:
+			b.WriteString(okStyle.Render("  "+line) + "\n")
 		default:
 			b.WriteString("  " + line + "\n")
 		}
 	}
 	b.WriteString("\n")
-	b.WriteString(helpStyle.Render("  x cancel current  ·  esc back"))
+	b.WriteString(helpStyle.Render("  j/k move  ·  x cancel selected  ·  esc back"))
+	if m.status != "" {
+		b.WriteString("\n  " + okStyle.Render(m.status))
+	}
 	return b.String()
 }
 

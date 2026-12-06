@@ -53,8 +53,8 @@ Default download directory: `~/Downloads/uqload`. Local download index: `~/.loca
 | `j` / `k` | Move |
 | Enter | Open folder or file |
 | `d` | Queue a download (pick video then audio; runs in background) |
-| `u` | Upload: paste a local path or `https://` URL |
-| `D` | Download queue ( `x` cancels the running job ) |
+| `u` | Upload: path, glob (`*.mkv`), folder, or `https://` URL (current folder) |
+| `D` | Transfer queue (1 download + 1 upload at once; `x` cancels the selected job) |
 | `c` | Create folder here |
 | `e` | Rename file or folder |
 | `m` | Move file: `m` to pick, navigate, `m` again to drop |
@@ -87,6 +87,10 @@ Default download directory: `~/Downloads/uqload`. Local download index: `~/.loca
 ./uqloadview download FILECODE --video 3026 --audio audio0-Français
 ./uqloadview download FILECODE --stdout | mpv -
 ./uqloadview upload ./film.mkv --folder 0 --title "The Beast"
+./uqloadview upload ~/Videos/*.mkv --folder 16
+./uqloadview upload ~/Videos --folder 16
 ./uqloadview upload --url "https://example.com/film.mp4" --folder 16
 ./uqloadview uploads
+./uqloadview uploads retry
+./uqloadview uploads clear-errors
 ```

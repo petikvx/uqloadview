@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -57,16 +58,18 @@ type Job struct {
 }
 
 type Manager struct {
-	mu     sync.Mutex
-	jobs   []*Job
-	nextID int
-	idx    *index.Store
-	cancel context.CancelFunc
-	active int
+	mu      sync.Mutex
+	jobs    []*Job
+	nextID  int
+	idx     *index.Store
+	cancels map[int]context.CancelFunc
+	busyDL  bool
+	busyUL  bool
+	busyURL bool
 }
 
 func New(idx *index.Store) *Manager {
-	return &Manager{idx: idx, nextID: 1}
+	return &Manager{idx: idx, nextID: 1, cancels: map[int]context.CancelFunc{}}
 }
 
 func (m *Manager) Enqueue(j Job) *Job {
@@ -115,19 +118,12 @@ func (m *Manager) Snapshot() []Job {
 
 func (m *Manager) Summary() string {
 	jobs := m.Snapshot()
-	var run, queued, done, failed int
-	var pct float64
-	var speed, eta, title string
-	var kind Kind
+	var parts []string
+	var queued, done, failed int
 	for _, j := range jobs {
 		switch j.Status {
 		case StatusRunning:
-			run++
-			pct = j.Percent
-			speed = j.Speed
-			eta = j.ETA
-			title = j.Title
-			kind = j.Kind
+			parts = append(parts, formatRunning(j))
 		case StatusQueued:
 			queued++
 		case StatusDone:
@@ -136,21 +132,11 @@ func (m *Manager) Summary() string {
 			failed++
 		}
 	}
-	if run == 0 && queued == 0 && done == 0 && failed == 0 {
+	if len(parts) == 0 && queued == 0 && done == 0 && failed == 0 {
 		return ""
 	}
-	if run > 0 {
-		prefix := "DL"
-		if kind == KindUpload || kind == KindURL {
-			prefix = "UL"
-		}
-		s := fmt.Sprintf("%s %s  %.0f%%", prefix, trunc(title, 28), pct)
-		if speed != "" {
-			s += "  " + speed
-		}
-		if eta != "" {
-			s += "  ETA " + eta
-		}
+	if len(parts) > 0 {
+		s := strings.Join(parts, "  ·  ")
 		if queued > 0 {
 			s += fmt.Sprintf("  ·  %d queued", queued)
 		}
@@ -166,24 +152,83 @@ func (m *Manager) Summary() string {
 	return s
 }
 
+func formatRunning(j Job) string {
+	prefix := "DL"
+	switch j.Kind {
+	case KindUpload:
+		prefix = "UL"
+	case KindURL:
+		prefix = "URL"
+	}
+	s := fmt.Sprintf("%s %s  %.0f%%", prefix, trunc(j.Title, 22), j.Percent)
+	if j.Speed != "" {
+		s += "  " + j.Speed
+	}
+	if j.ETA != "" {
+		s += "  ETA " + j.ETA
+	}
+	return s
+}
+
+func (m *Manager) Cancel(id int) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if c, ok := m.cancels[id]; ok {
+		c()
+		return
+	}
+	for _, j := range m.jobs {
+		if j.ID == id && j.Status == StatusQueued {
+			j.Status = StatusError
+			j.Err = "cancelled"
+			return
+		}
+	}
+}
+
 func (m *Manager) CancelRunning() {
 	m.mu.Lock()
-	c := m.cancel
+	var fns []context.CancelFunc
+	for _, c := range m.cancels {
+		fns = append(fns, c)
+	}
 	m.mu.Unlock()
-	if c != nil {
+	for _, c := range fns {
 		c()
 	}
 }
 
 func (m *Manager) pump() {
+	m.startLane(KindDownload)
+	m.startLane(KindUpload)
+	m.startLane(KindURL)
+}
+
+func (m *Manager) startLane(kind Kind) {
 	m.mu.Lock()
-	if m.active > 0 {
-		m.mu.Unlock()
-		return
+	switch kind {
+	case KindDownload:
+		if m.busyDL {
+			m.mu.Unlock()
+			return
+		}
+	case KindUpload:
+		if m.busyUL {
+			m.mu.Unlock()
+			return
+		}
+	case KindURL:
+		if m.busyURL {
+			m.mu.Unlock()
+			return
+		}
 	}
 	var next *Job
 	for _, j := range m.jobs {
-		if j.Status == StatusQueued {
+		if j.Status != StatusQueued {
+			continue
+		}
+		if j.Kind == kind || (kind == KindDownload && j.Kind == "") {
 			next = j
 			break
 		}
@@ -192,32 +237,47 @@ func (m *Manager) pump() {
 		m.mu.Unlock()
 		return
 	}
-	m.active = 1
+	switch kind {
+	case KindDownload:
+		m.busyDL = true
+	case KindUpload:
+		m.busyUL = true
+	case KindURL:
+		m.busyURL = true
+	}
 	next.Status = StatusRunning
 	ctx, cancel := context.WithCancel(context.Background())
-	m.cancel = cancel
+	m.cancels[next.ID] = cancel
 	job := next
 	m.mu.Unlock()
 
-	err := m.run(ctx, job)
-
-	m.mu.Lock()
-	m.cancel = nil
-	m.active = 0
-	if err != nil {
-		if ctx.Err() != nil {
-			job.Status = StatusError
-			job.Err = "cancelled"
-		} else {
-			job.Status = StatusError
-			job.Err = err.Error()
+	go func() {
+		err := m.run(ctx, job)
+		m.mu.Lock()
+		delete(m.cancels, job.ID)
+		switch kind {
+		case KindDownload:
+			m.busyDL = false
+		case KindUpload:
+			m.busyUL = false
+		case KindURL:
+			m.busyURL = false
 		}
-	} else {
-		job.Status = StatusDone
-		job.Percent = 100
-	}
-	m.mu.Unlock()
-	go m.pump()
+		if err != nil {
+			if ctx.Err() != nil {
+				job.Status = StatusError
+				job.Err = "cancelled"
+			} else {
+				job.Status = StatusError
+				job.Err = err.Error()
+			}
+		} else {
+			job.Status = StatusDone
+			job.Percent = 100
+		}
+		m.mu.Unlock()
+		m.pump()
+	}()
 }
 
 func (m *Manager) run(ctx context.Context, job *Job) error {
@@ -251,13 +311,25 @@ func (m *Manager) run(ctx context.Context, job *Job) error {
 		if err != nil {
 			return err
 		}
-		m.mu.Lock()
+		code := ""
 		if res != nil {
-			job.Code = res.FileCode
-			job.Line = "remote filecode " + res.FileCode
+			code = res.FileCode
 		}
+		m.mu.Lock()
+		job.Code = code
+		job.Line = "remote pending " + code
 		m.mu.Unlock()
-		return nil
+		return upload.WaitRemote(ctx, client, code, job.URL, func(p upload.RemoteProgress) {
+			m.mu.Lock()
+			if p.Percent >= 0 {
+				job.Percent = p.Percent
+			}
+			if p.Code != "" {
+				job.Code = p.Code
+			}
+			job.Line = p.Line
+			m.mu.Unlock()
+		})
 	default:
 		err := download.Run(ctx, download.Options{
 			YTDLPPath: job.YTDLP,

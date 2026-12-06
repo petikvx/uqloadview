@@ -3,7 +3,6 @@ package tui
 import (
 	"context"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -20,6 +19,7 @@ import (
 	"uqloadview/internal/download"
 	"uqloadview/internal/index"
 	"uqloadview/internal/queue"
+	"uqloadview/internal/upload"
 )
 
 type screen int
@@ -122,6 +122,8 @@ type model struct {
 	dlFmtCursor   int
 	dlPickedVideo string
 	dlPickedAudio string
+
+	qcursor int
 }
 
 func Run(cfg *config.Config) error {
@@ -424,56 +426,45 @@ func (m model) moveFileTo(code, fld string) tea.Cmd {
 }
 
 func (m model) submitUpload(raw string) (model, tea.Cmd) {
-	raw = expandPath(raw)
+	paths, err := upload.Expand(raw)
+	if err != nil {
+		m.err = err.Error()
+		m.loading = false
+		return m, nil
+	}
 	fld := m.currentFolder()
-	job := queue.Job{
-		Title:   raw,
+	base := queue.Job{
 		FldID:   fld,
 		Key:     m.cfg.APIKey,
 		BaseURL: m.cfg.BaseURL,
 	}
-	low := strings.ToLower(raw)
-	if strings.HasPrefix(low, "http://") || strings.HasPrefix(low, "https://") {
-		job.Kind = queue.KindURL
-		job.URL = raw
-		job.Title = raw
-	} else {
-		st, err := os.Stat(raw)
-		if err != nil {
-			m.err = err.Error()
-			m.loading = false
-			return m, nil
+	n := 0
+	for _, p := range paths {
+		job := base
+		if upload.IsRemoteURL(p) {
+			job.Kind = queue.KindURL
+			job.URL = p
+			job.Title = p
+		} else {
+			job.Kind = queue.KindUpload
+			job.LocalPath = p
+			job.Title = strings.TrimSuffix(filepath.Base(p), filepath.Ext(p))
 		}
-		if st.IsDir() {
-			m.err = "not a file: " + raw
-			m.loading = false
-			return m, nil
-		}
-		job.Kind = queue.KindUpload
-		job.LocalPath = raw
-		job.Title = strings.TrimSuffix(filepath.Base(raw), filepath.Ext(raw))
+		m.queue.Enqueue(job)
+		n++
 	}
-	m.queue.Enqueue(job)
 	m.input.Blur()
 	m.screen = screenList
 	m.loading = false
 	m.err = ""
-	if job.Kind == queue.KindURL {
+	if n == 1 && upload.IsRemoteURL(paths[0]) {
 		m.status = "queued remote upload"
+	} else if n == 1 {
+		m.status = "queued upload " + filepath.Base(paths[0])
 	} else {
-		m.status = "queued upload " + job.Title
+		m.status = fmt.Sprintf("queued %d uploads", n)
 	}
 	return m, nil
-}
-
-func expandPath(p string) string {
-	if strings.HasPrefix(p, "~/") {
-		home, err := os.UserHomeDir()
-		if err == nil {
-			return filepath.Join(home, p[2:])
-		}
-	}
-	return p
 }
 
 func (m model) yankHLS(code string) tea.Cmd {
