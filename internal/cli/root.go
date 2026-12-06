@@ -10,18 +10,21 @@ import (
 	"uqloadview/internal/api"
 	"uqloadview/internal/config"
 	"uqloadview/internal/tui"
+	"uqloadview/internal/version"
 )
 
 func Execute() error {
 	root := &cobra.Command{
 		Use:           "uqloadview",
 		Short:         "Manage UQload files from the terminal",
+		Version:       version.Version,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runTUI()
 		},
 	}
+	root.SetVersionTemplate("{{.Version}}\n")
 	root.AddCommand(
 		tuiCmd(),
 		configCmd(),
@@ -33,8 +36,19 @@ func Execute() error {
 		downloadCmd(),
 		uploadCmd(),
 		uploadsCmd(),
+		versionCmd(),
 	)
 	return root.Execute()
+}
+
+func versionCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "version",
+		Short: "Print the version",
+		Run: func(cmd *cobra.Command, args []string) {
+			fmt.Println(version.Version)
+		},
+	}
 }
 
 func tuiCmd() *cobra.Command {

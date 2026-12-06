@@ -1,0 +1,41 @@
+.TH UQLOADVIEW 1 "December 2026" "uqloadview 1.0.0" "User Commands"
+.SH NAME
+uqloadview \- manage a Uqload account from the terminal
+.SH SYNOPSIS
+.B uqloadview
+[\fIcommand\fR]
+.SH DESCRIPTION
+CLI and terminal UI to manage your own Uqload account via the official API.
+Without a command, opens the interactive TUI.
+.SH COMMANDS
+.TP
+.B tui
+Open the interactive terminal UI.
+.TP
+.B account
+Show account summary.
+.TP
+.B files
+List files.
+.TP
+.B download
+Download a file by code (needs yt-dlp and ffmpeg).
+.TP
+.B upload
+Upload a local file or a remote URL.
+.TP
+.B version
+Print the version.
+.SH FILES
+.TP
+.I ~/.config/uqloadview/config.json
+API key and options (mode 0600).
+.SH ENVIRONMENT
+.TP
+.B UQLOAD_API_KEY
+API key (overrides the config file).
+.TP
+.B UQLOAD_DOWNLOAD_DIR
+Default download directory.
+.SH SEE ALSO
+https://github.com/petikvx/uqloadview

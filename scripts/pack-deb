@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+VERSION="$(tr -d ' \n' < VERSION)"
+ARCH="${1:-amd64}"
+case "$ARCH" in
+  amd64|arm64) ;;
+  *)
+    echo "usage: $0 [amd64|arm64]" >&2
+    exit 1
+    ;;
+esac
+
+PKG=uqloadview
+ROOT="$(pwd)"
+OUT="${ROOT}/dist"
+WORKDIR="$(mktemp -d)"
+trap 'rm -rf "$WORKDIR"' EXIT
+
+mkdir -p "$WORKDIR/usr/bin" "$WORKDIR/usr/share/doc/${PKG}" "$WORKDIR/usr/share/man/man1" "$WORKDIR/DEBIAN"
+
+export CGO_ENABLED=0 GOOS=linux GOARCH="$ARCH"
+go build -trimpath -ldflags "-s -w -X uqloadview/internal/version.Version=${VERSION}" \
+  -o "$WORKDIR/usr/bin/${PKG}" ./cmd/uqloadview
+chmod 755 "$WORKDIR/usr/bin/${PKG}"
+
+gzip -9c "${ROOT}/debian/uqloadview.1" > "$WORKDIR/usr/share/man/man1/uqloadview.1.gz"
+cp "${ROOT}/README.md" "$WORKDIR/usr/share/doc/${PKG}/README.md"
+cat > "$WORKDIR/usr/share/doc/${PKG}/copyright" <<EOF
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: uqloadview
+Source: https://github.com/petikvx/uqloadview
+
+Files: *
+Copyright: PetiKVX
+License: UNKNOWN
+ Published as-is, with no license grant.
+EOF
+
+SIZE="$(du -sk "$WORKDIR" | awk '{print $1}')"
+cat > "$WORKDIR/DEBIAN/control" <<EOF
+Package: ${PKG}
+Version: ${VERSION}
+Section: utils
+Priority: optional
+Architecture: ${ARCH}
+Maintainer: PetiKVX <petikvx@users.noreply.github.com>
+Installed-Size: ${SIZE}
+Depends: libc6
+Recommends: yt-dlp, ffmpeg
+Homepage: https://github.com/petikvx/uqloadview
+Description: CLI and TUI to manage a Uqload account
+ Terminal client for a personal Uqload account via the official API.
+ Browse folders, rename and move files, download HLS with yt-dlp, and
+ upload local files or remote URLs.
+EOF
+
+chmod -R u=rwX,go=rX "$WORKDIR"
+chmod 755 "$WORKDIR/usr/bin/${PKG}"
+
+mkdir -p "$OUT"
+DEB="${OUT}/${PKG}_${VERSION}_${ARCH}.deb"
+dpkg-deb --root-owner-group --build "$WORKDIR" "$DEB" >/dev/null
+echo "$DEB"

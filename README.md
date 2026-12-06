@@ -6,6 +6,18 @@ yt-dlp does **not** extract `uqload.vc` player pages. Downloads read the packed 
 
 No license file is included: this is published as-is, with no license grant.
 
+## Install
+
+Debian / Ubuntu (amd64 or arm64), from the [GitHub release](https://github.com/petikvx/uqloadview/releases/latest):
+
+```bash
+sudo apt install ./uqloadview_1.0.0_amd64.deb
+# or
+sudo apt install ./uqloadview_1.0.0_arm64.deb
+```
+
+`yt-dlp` and `ffmpeg` are recommended (downloads and muxing). Then `uqloadview` or `uqloadview version`.
+
 ## Build
 
 Requires Go 1.22+. For downloads/uploads you also want [yt-dlp](https://github.com/yt-dlp/yt-dlp) and ffmpeg on your `PATH`.

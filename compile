@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
-go build -o uqloadview ./cmd/uqloadview
+VERSION="$(tr -d ' \n' < VERSION)"
+go build -trimpath -ldflags "-s -w -X uqloadview/internal/version.Version=${VERSION}" -o uqloadview ./cmd/uqloadview
