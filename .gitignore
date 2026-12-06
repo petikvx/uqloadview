@@ -1,0 +1,9 @@
+/uqloadview
+/bin/
+*.exe
+dist/
+*.mp4
+*.part
+.env
+.env.*
+config.json
