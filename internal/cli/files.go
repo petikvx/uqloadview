@@ -60,7 +60,7 @@ func fileCmd() *cobra.Command {
 		Use:   "file",
 		Short: "File operations",
 	}
-	cmd.AddCommand(fileInfoCmd(), fileEditCmd(), fileRenameCmd(), fileMoveCmd(), fileDeleteCmd())
+	cmd.AddCommand(fileInfoCmd(), fileEditCmd(), fileRenameCmd(), fileDotifyCmd(), fileMoveCmd(), fileDeleteCmd())
 	return cmd
 }
 

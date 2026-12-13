@@ -59,14 +59,18 @@ func (m model) View() string {
 		}
 		b.WriteString(helpStyle.Render(hint))
 	case screenConfirm:
-		kind := "file"
-		hint := ""
-		if !m.confirmFile {
-			kind = "folder"
-			hint = "\n  (folder must be empty)"
+		if m.confirmOp == confirmOpDotify {
+			b.WriteString(okStyle.Render(fmt.Sprintf("\n  Replace _ with . in %s ?  y/n", m.confirmName)))
+		} else {
+			kind := "file"
+			hint := ""
+			if !m.confirmFile {
+				kind = "folder"
+				hint = "\n  (folder must be empty)"
+			}
+			b.WriteString(errStyle.Render(fmt.Sprintf("\n  Delete %s %q ?  y/n", kind, m.confirmName)))
+			b.WriteString(dim.Render(hint))
 		}
-		b.WriteString(errStyle.Render(fmt.Sprintf("\n  Delete %s %q ?  y/n", kind, m.confirmName)))
-		b.WriteString(dim.Render(hint))
 	case screenFormats:
 		b.WriteString(m.viewFormats())
 	case screenQueue:
@@ -135,7 +139,7 @@ func (m model) viewList() string {
 		b.WriteString(line + "\n")
 	}
 	b.WriteString("\n")
-	b.WriteString(helpStyle.Render("  enter open  ·  e rename  ·  c folder  ·  u upload  ·  x delete  ·  m move  ·  d download  ·  s sort  ·  y copy  ·  D queue  ·  q quit"))
+	b.WriteString(helpStyle.Render("  enter open  ·  e rename  ·  E _→.  ·  c folder  ·  u upload  ·  x delete  ·  m move  ·  d download  ·  s sort  ·  y copy  ·  D queue  ·  q quit"))
 	if m.status != "" {
 		b.WriteString("\n  " + okStyle.Render(m.status))
 	}
@@ -182,7 +186,7 @@ func (m model) viewDetail() string {
 	kv("last dl", f.FileLastDownload)
 	kv("page", f.PageURL())
 	b.WriteString("\n")
-	b.WriteString(helpStyle.Render("  d download  ·  e rename  ·  m move  ·  y/Y copy  ·  x delete  ·  esc back"))
+	b.WriteString(helpStyle.Render("  d download  ·  e rename  ·  E _→.  ·  m move  ·  y/Y copy  ·  x delete  ·  esc back"))
 	return b.String()
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -69,8 +70,12 @@ func runTUI() error {
 	return tui.Run(cfg)
 }
 
+func loadConfig() (*config.Config, error) {
+	return config.Load()
+}
+
 func loadClient() (*config.Config, *api.Client, error) {
-	cfg, err := config.Load()
+	cfg, err := loadConfig()
 	if err != nil {
 		return nil, nil, err
 	}
@@ -78,6 +83,13 @@ func loadClient() (*config.Config, *api.Client, error) {
 		return nil, nil, err
 	}
 	return cfg, api.New(cfg.BaseURL, cfg.APIKey), nil
+}
+
+func optionalClient(cfg *config.Config) *api.Client {
+	if strings.TrimSpace(cfg.APIKey) == "" {
+		return nil
+	}
+	return api.New(cfg.BaseURL, cfg.APIKey)
 }
 
 func configCmd() *cobra.Command {

@@ -14,10 +14,51 @@ import (
 var (
 	packerRe = regexp.MustCompile(`(?s)eval\(function\(p,a,c,k,e,d\).*?return p\}\('(.*)',(\d+),(\d+),'(.*)'\.split\('\|'\)\)`)
 	m3u8Re   = regexp.MustCompile(`https?://[^\s"'<>\\]+?\.m3u8[^\s"'<>\\]*`)
+	vttRe    = regexp.MustCompile(`https?://[^\s"'<>\\]+?\.vtt[^\s"'<>\\]*`)
 )
 
 func PageURL(code string) string {
 	return "https://uqload.vc/" + code + ".html"
+}
+
+// VTTFromPage finds a WebVTT track on the player page (e.g. CODE_fre.vtt).
+func VTTFromPage(ctx context.Context, code, lang string) (string, error) {
+	lang = strings.ToLower(strings.TrimSpace(lang))
+	if lang == "" {
+		lang = "fre"
+	}
+	code = strings.TrimSpace(code)
+	if code == "" {
+		return "", fmt.Errorf("file code required for subtitles")
+	}
+	page := PageURL(code)
+	body, err := fetchPage(ctx, page)
+	if err != nil {
+		return "", err
+	}
+	if u := pickVTT(body+"\n"+unpackAll(body), code, lang); u != "" {
+		return u, nil
+	}
+	return "", nil
+}
+
+func pickVTT(blob, code, lang string) string {
+	urls := unique(vttRe.FindAllString(blob, -1))
+	exact := strings.ToLower(code + "_" + lang + ".vtt")
+	for _, u := range urls {
+		u = strings.ReplaceAll(u, `\/`, "/")
+		if strings.Contains(strings.ToLower(u), exact) {
+			return u
+		}
+	}
+	suffix := strings.ToLower("_" + lang + ".vtt")
+	for _, u := range urls {
+		u = strings.ReplaceAll(u, `\/`, "/")
+		if strings.Contains(strings.ToLower(u), suffix) {
+			return u
+		}
+	}
+	return ""
 }
 
 func HLSFromPage(ctx context.Context, code, quality string) (string, error) {

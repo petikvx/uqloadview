@@ -3,6 +3,8 @@ package tui
 import (
 	"strings"
 
+	"fmt"
+
 	"github.com/charmbracelet/bubbles/progress"
 	"github.com/charmbracelet/bubbles/spinner"
 	"github.com/charmbracelet/bubbles/textinput"
@@ -98,6 +100,26 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.status = "copied " + msg.what
 		m.err = ""
 		return m, nil
+
+	case dotifyMsg:
+		m.loading = false
+		if msg.err != nil {
+			m.err = msg.err.Error()
+			return m, nil
+		}
+		m.err = ""
+		if msg.count == 0 {
+			m.status = "no _ in titles here"
+		} else {
+			m.status = fmt.Sprintf("dotified %d title(s)", msg.count)
+		}
+		if m.screen == screenDetail && m.detail != nil {
+			m.loading = true
+			return m, m.loadDetail(m.detail.FileCode)
+		}
+		m.screen = screenList
+		m.loading = true
+		return m, m.loadList()
 
 	case doneMsg:
 		m.loading = false
@@ -251,6 +273,10 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.screen == screenConfirm {
 		switch msg.String() {
 		case "y", "Y", "enter":
+			if m.confirmOp == confirmOpDotify {
+				m.loading = true
+				return m, m.dotifyFolderHere()
+			}
 			if m.confirmID == "" {
 				m.screen = m.confirmBack
 				return m, nil
@@ -368,6 +394,11 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		case "e":
 			if m.detail != nil {
 				return m.beginEdit(editRenameFile, m.detail.FileCode, m.detail.FileTitle, screenDetail)
+			}
+		case "E":
+			if m.detail != nil {
+				m.loading = true
+				return m, m.dotifyOneFile(m.detail.FileCode)
 			}
 		case "y":
 			if m.detail != nil {
@@ -531,6 +562,8 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m.beginEdit(editRenameFolder, r.id, r.title, screenList)
 		}
 		return m.beginEdit(editRenameFile, r.code, r.title, screenList)
+	case "E":
+		return m.askDotify(screenList)
 	case "x", "delete":
 		if len(m.rows) == 0 {
 			return m, nil
@@ -599,9 +632,21 @@ func (m model) yank(what, text string) (model, tea.Cmd) {
 }
 
 func (m model) askDelete(file bool, id, name string, back screen) (model, tea.Cmd) {
+	m.confirmOp = confirmOpDelete
 	m.confirmFile = file
 	m.confirmID = id
 	m.confirmName = name
+	m.confirmBack = back
+	m.screen = screenConfirm
+	m.err = ""
+	return m, nil
+}
+
+func (m model) askDotify(back screen) (model, tea.Cmd) {
+	m.confirmOp = confirmOpDotify
+	m.confirmFile = false
+	m.confirmID = ""
+	m.confirmName = "all file titles in this folder (_ → .)"
 	m.confirmBack = back
 	m.screen = screenConfirm
 	m.err = ""

@@ -79,16 +79,10 @@ func Run(ctx context.Context, opt Options, onProgress func(Progress)) error {
 		}
 		tpl := opt.Template
 		if tpl == "" {
-			name := "%(title)s [%(id)s].%(ext)s"
-			if opt.Title != "" {
-				safe := sanitizeName(opt.Title)
-				id := opt.FileCode
-				if id == "" {
-					id = "%(id)s"
-				}
-				name = safe + " [" + id + "].%(ext)s"
+			tpl = OutputPath(opt.OutputDir, opt.Title)
+			if tpl == "" {
+				tpl = filepath.Join(opt.OutputDir, "%(title)s.%(ext)s")
 			}
-			tpl = filepath.Join(opt.OutputDir, name)
 		}
 		args = append(args, "-o", tpl)
 	}
@@ -116,6 +110,35 @@ func Run(ctx context.Context, opt Options, onProgress func(Progress)) error {
 	}
 
 	var wg sync.WaitGroup
+	if !opt.Stdout && opt.FileCode != "" {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			dest := SubtitlePath(opt.OutputDir, opt.Title)
+			if dest == "" {
+				return
+			}
+			if st, err := os.Stat(dest); err == nil && st.Size() > 0 {
+				if onProgress != nil {
+					onProgress(Progress{Line: "subtitle: " + filepath.Base(dest) + " (exists)"})
+				}
+				return
+			}
+			u, err := VTTFromPage(ctx, opt.FileCode, "fre")
+			if err != nil || u == "" {
+				return
+			}
+			if err := SaveSubtitle(ctx, u, opt.Referer, dest); err != nil {
+				if onProgress != nil {
+					onProgress(Progress{Line: "subtitle: " + err.Error()})
+				}
+				return
+			}
+			if onProgress != nil {
+				onProgress(Progress{Line: "subtitle: saved " + filepath.Base(dest)})
+			}
+		}()
+	}
 	scan := func(r io.Reader) {
 		defer wg.Done()
 		sc := bufio.NewScanner(r)
@@ -146,6 +169,24 @@ func Run(ctx context.Context, opt Options, onProgress func(Progress)) error {
 		onProgress(Progress{Percent: 100, Done: true, Line: "done"})
 	}
 	return nil
+}
+
+// OutputBasename is the local filename (Title.mp4) without Uqload file code.
+func OutputBasename(title string) string {
+	title = strings.TrimSpace(title)
+	if title == "" {
+		return ""
+	}
+	return sanitizeName(title) + ".mp4"
+}
+
+// OutputPath joins the download directory with OutputBasename.
+func OutputPath(dir, title string) string {
+	base := OutputBasename(title)
+	if base == "" {
+		return ""
+	}
+	return filepath.Join(dir, base)
 }
 
 func sanitizeName(s string) string {

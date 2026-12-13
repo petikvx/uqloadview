@@ -25,29 +25,52 @@ func downloadCmd() *cobra.Command {
 		format      string
 	)
 	cmd := &cobra.Command{
-		Use:   "download CODE",
-		Short: "Download a file with yt-dlp (player HLS, not the promo clip)",
-		Args:  cobra.ExactArgs(1),
+		Use:   "download CODE_OR_URL",
+		Short: "Download HLS stream with yt-dlp (player page or master.m3u8)",
+		Long: `Resolves the stream from the uqload player page (packed JS → master.m3u8), then
+runs yt-dlp. No API key is required when the page exposes HLS. Requires yt-dlp and ffmpeg.
+
+Examples:
+  uqloadview download q6iqxdd256jz
+  uqloadview download https://uqload.vc/q6iqxdd256jz.html
+  uqloadview download --url 'https://strm….uqload.vc/.../master.m3u8' q6iqxdd256jz`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, client, err := loadClient()
+			cfg, err := loadConfig()
 			if err != nil {
 				return err
 			}
-			code := args[0]
+			client := optionalClient(cfg)
+
+			ref, err := download.ParseFileRef(args[0])
+			if err != nil {
+				return err
+			}
+			code := ref.Code
+
 			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
 
 			page := link
 			title := ""
 			if page == "" {
-				page, title, err = download.MediaForFile(ctx, client, code, quality, true)
-				if err != nil {
-					return err
+				if ref.MediaURL != "" {
+					page = ref.MediaURL
+				} else {
+					page, title, err = download.MediaForFile(ctx, client, code, quality, true)
+					if err != nil {
+						return err
+					}
 				}
 			}
 
+			referer := ref.Referer()
+			if link != "" && code != "" {
+				referer = download.RefererFor(code)
+			}
+
 			if listFormats {
-				fs, err := download.ListFormats(ctx, cfg.YTDLPPath, page, download.RefererFor(code))
+				fs, err := download.ListFormats(ctx, cfg.YTDLPPath, page, referer)
 				if err != nil {
 					return err
 				}
@@ -77,7 +100,7 @@ func downloadCmd() *cobra.Command {
 				OutputDir: dir,
 				Stdout:    stdout,
 				URL:       page,
-				Referer:   download.RefererFor(code),
+				Referer:   referer,
 				Title:     title,
 				FileCode:  code,
 				Format:    format,
@@ -92,7 +115,7 @@ func downloadCmd() *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&stdout, "stdout", false, "stream bytes to stdout (pipe to mpv -)")
 	cmd.Flags().StringVarP(&outDir, "dir", "o", "", "output directory")
-	cmd.Flags().StringVar(&link, "url", "", "override media URL (skip player HLS lookup)")
+	cmd.Flags().StringVar(&link, "url", "", "override media URL (HLS master.m3u8)")
 	cmd.Flags().StringVarP(&quality, "quality", "q", "", "player quality: n, h, l, o (default h if present)")
 	cmd.Flags().BoolVarP(&listFormats, "list-formats", "F", false, "list video/audio formats and exit")
 	cmd.Flags().StringVar(&videoID, "video", "", "yt-dlp video format id")

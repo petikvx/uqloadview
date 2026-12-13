@@ -19,6 +19,7 @@ import (
 	"uqloadview/internal/download"
 	"uqloadview/internal/index"
 	"uqloadview/internal/queue"
+	"uqloadview/internal/rename"
 	"uqloadview/internal/upload"
 )
 
@@ -33,6 +34,13 @@ const (
 	screenEdit
 	screenConfirm
 	screenQueue
+)
+
+type confirmOp int
+
+const (
+	confirmOpDelete confirmOp = iota
+	confirmOpDotify
 )
 
 type editKind int
@@ -105,6 +113,7 @@ type model struct {
 	confirmID   string
 	confirmName string
 	confirmBack screen
+	confirmOp   confirmOp
 
 	dlCancel context.CancelFunc
 	dlPct    float64
@@ -465,6 +474,42 @@ func (m model) submitUpload(raw string) (model, tea.Cmd) {
 		m.status = fmt.Sprintf("queued %d uploads", n)
 	}
 	return m, nil
+}
+
+type dotifyMsg struct {
+	count int
+	err   error
+}
+
+func (m model) dotifyFolderHere() tea.Cmd {
+	client := m.client
+	fld := m.currentFolder()
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+		defer cancel()
+		changes, err := rename.DotifyFolder(ctx, client, fld, false, false)
+		if err != nil {
+			return dotifyMsg{err: err}
+		}
+		return dotifyMsg{count: len(changes)}
+	}
+}
+
+func (m model) dotifyOneFile(code string) tea.Cmd {
+	client := m.client
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		ch, err := rename.DotifyFile(ctx, client, code, false)
+		if err != nil {
+			return dotifyMsg{err: err}
+		}
+		n := 0
+		if ch != nil {
+			n = 1
+		}
+		return dotifyMsg{count: n}
+	}
 }
 
 func (m model) yankHLS(code string) tea.Cmd {

@@ -360,7 +360,7 @@ func (m *Manager) run(ctx context.Context, job *Job) error {
 			return err
 		}
 		m.mu.Lock()
-		job.Path = findOutput(job.OutDir, job.Code)
+		job.Path = findOutput(job.OutDir, job.Code, job.Title)
 		if m.idx != nil && job.Path != "" {
 			st, _ := os.Stat(job.Path)
 			var n int64
@@ -380,13 +380,23 @@ func (m *Manager) run(ctx context.Context, job *Job) error {
 	}
 }
 
-func findOutput(dir, code string) string {
-	if dir == "" || code == "" {
+func findOutput(dir, code, title string) string {
+	if dir == "" {
+		return ""
+	}
+	if title != "" {
+		if p := download.OutputPath(dir, title); p != "" {
+			if st, err := os.Stat(p); err == nil && !st.IsDir() {
+				return p
+			}
+		}
+	}
+	if code == "" {
 		return ""
 	}
 	matches := filepathGlob(dir, code)
 	for _, p := range matches {
-		if len(p) >= 5 && p[len(p)-5:] == ".part" {
+		if strings.HasSuffix(p, ".part") {
 			continue
 		}
 		return p
