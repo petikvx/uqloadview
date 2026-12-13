@@ -1,4 +1,4 @@
-.TH UQLOADVIEW 1 "December 2026" "uqloadview 1.0.0" "User Commands"
+.TH UQLOADVIEW 1 "December 2026" "uqloadview 1.0.1" "User Commands"
 .SH NAME
 uqloadview \- manage a Uqload account from the terminal
 .SH SYNOPSIS
@@ -19,7 +19,10 @@ Show account summary.
 List files.
 .TP
 .B download
-Download a file by code (needs yt-dlp and ffmpeg).
+Download HLS from a file code, player URL, or master.m3u8 (needs yt-dlp and ffmpeg).
+.TP
+.B file dotify
+Replace underscores with dots in file titles (bulk or single file).
 .TP
 .B upload
 Upload local files, a glob, a folder, or a remote URL.
