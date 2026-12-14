@@ -25,9 +25,9 @@ No license file is included: this is published as-is, with no license grant.
 Debian / Ubuntu (amd64 or arm64), from the [GitHub release](https://github.com/petikvx/uqloadview/releases/latest):
 
 ```bash
-sudo apt install ./uqloadview_1.0.1_amd64.deb
+sudo apt install ./uqloadview_1.0.2_amd64.deb
 # or
-sudo apt install ./uqloadview_1.0.1_arm64.deb
+sudo apt install ./uqloadview_1.0.2_arm64.deb
 ```
 
 Install **[yt-dlp](https://github.com/yt-dlp/yt-dlp)** and **ffmpeg** for downloads. Then run `uqloadview` or `uqloadview version`.
